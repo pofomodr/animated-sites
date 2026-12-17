@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vliegende Oliebol | Animated Sites</title>
+    <meta name="description" content="Een goudbruine oliebol vliegt vrolijk rond door een feestelijke avondlucht. Stuur hem met je muis of vinger en strooi extra poedersuiker.">
+    <meta name="theme-color" content="#11152f">
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <main class="experience">
+        <canvas id="skyCanvas" role="img" aria-label="Een met poedersuiker bestrooide oliebol vliegt in een lus door een feestelijke nachtelijke lucht.">
+            Een vliegende oliebol met een spoor van poedersuiker.
+        </canvas>
+        <div class="vignette" aria-hidden="true"></div>
+
+        <header class="topbar">
+            <a class="back-link" href="../" aria-label="Terug naar alle animaties">
+                <span aria-hidden="true">←</span>
+                <span>Animated sites</span>
+            </a>
+            <span class="edition">Interactieve animatie</span>
+        </header>
+
+        <section class="intro" aria-labelledby="pageTitle">
+            <p class="eyebrow">Een Hollandse feestelijkheid</p>
+            <h1 id="pageTitle">Vliegende<br><span>oliebol</span></h1>
+            <p class="intro-copy">Een goudbruine oliebol maakt vrolijke rondjes door de avondlucht. Beweeg je muis of vinger om hem te sturen en trakteer hem op extra poedersuiker.</p>
+        </section>
+
+        <div class="controls" role="group" aria-label="Animatiebediening">
+            <button id="motionToggle" class="control-button motion-toggle" type="button" aria-label="Pauzeer animatie" aria-pressed="false">
+                <span id="motionIcon" aria-hidden="true">Ⅱ</span>
+                <span id="motionLabel">Pauzeer</span>
+            </button>
+            <button id="sugarButton" class="control-button sugar-button" type="button">
+                <span aria-hidden="true">✦</span>
+                <span>Poedersuiker</span>
+            </button>
+        </div>
+
+        <p class="hint">Beweeg om te sturen · Klik of tik voor een suikerwolk</p>
+        <div id="status" class="sr-only" aria-live="polite"></div>
+    </main>
+
+    <script src="js/main.js"></script>
+</body>
+</html>
