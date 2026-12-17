@@ -69,8 +69,13 @@
         pointer: { x: 0, y: 0, active: false },
         oliebollen: [],
         particles: [],
-        stars: []
+        stars: [],
+        fireworks: [],
+        fireworkParticles: [],
+        nextFirework: 1.5
     };
+
+    const FIREWORK_COLORS = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#ff6bd6', '#ffa94d', '#fff4d6'];
 
     function createStars() {
         const random = mulberry32(419);
@@ -91,9 +96,9 @@
         const centerY = state.height * (mobile ? 0.6 : 0.54);
         const spread = Math.min(state.width, state.height) * 0.22;
         const definitions = [
-            { size: 1, x: centerX - spread, y: centerY, vx: 105, vy: 58, rotationSpeed: 0.35 },
-            { size: 0.9, x: centerX + spread, y: centerY - spread * 0.65, vx: -118, vy: 72, rotationSpeed: -0.28 },
-            { size: 0.85, x: centerX + spread * 0.55, y: centerY + spread * 0.85, vx: -82, vy: -96, rotationSpeed: 0.31 }
+            { size: 1, x: centerX - spread, y: centerY, vx: 105, vy: 58, rotationSpeed: 0.35, text: 'Oliebollen' },
+            { size: 0.9, x: centerX + spread, y: centerY - spread * 0.65, vx: -118, vy: 72, rotationSpeed: -0.28, text: '31 december - 14:00' },
+            { size: 0.85, x: centerX + spread * 0.55, y: centerY + spread * 0.85, vx: -82, vy: -96, rotationSpeed: 0.31, text: 'Gluhwein' }
         ];
 
         return definitions.map((definition, index) => {
@@ -107,6 +112,8 @@
                 radius: 80 * scale,
                 rotation: index * 0.35,
                 rotationSpeed: definition.rotationSpeed,
+                text: definition.text,
+                letterIndex: 0,
                 trail: []
             };
         });
@@ -424,22 +431,267 @@
         const angle = Math.random() * TAU;
         const speed = burst ? 45 + Math.random() * 155 : 8 + Math.random() * 24;
         const life = burst ? 0.9 + Math.random() * 1.2 : 0.55 + Math.random() * 0.75;
-        state.particles.push({
-            x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
-            y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
-            vx: Math.cos(angle) * speed - oliebol.vx * 0.18,
-            vy: Math.sin(angle) * speed - oliebol.vy * 0.18 + (burst ? -28 : -5),
-            life,
-            maxLife: life,
-            size: (burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3) * oliebol.scale,
-            rotation: Math.random() * TAU,
-            spin: (Math.random() - 0.5) * 5,
-            color: Math.random() > 0.24 ? '#fff4d6' : '#e5a84b',
-            round: Math.random() > 0.45
-        });
-        if (state.particles.length > 240) {
-            state.particles.splice(0, state.particles.length - 240);
+        const isLetter = !burst && oliebol.text && Math.random() < 0.22;
+
+        if (isLetter) {
+            const char = oliebol.text[oliebol.letterIndex % oliebol.text.length];
+            oliebol.letterIndex += 1;
+            if (char === ' ') {
+                spawnParticle(x, y, burst, oliebol);
+                return;
+            }
+            state.particles.push({
+                x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
+                y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
+                vx: Math.cos(angle) * speed * 0.6 - oliebol.vx * 0.12,
+                vy: Math.sin(angle) * speed * 0.6 - oliebol.vy * 0.12 - 12,
+                life: 1.4 + Math.random() * 1.4,
+                maxLife: 2.8,
+                size: (10 + Math.random() * 6) * oliebol.scale,
+                rotation: (Math.random() - 0.5) * 0.6,
+                spin: (Math.random() - 0.5) * 2,
+                color: ['#fff4d6', '#ffd88a', '#ffc86b', '#ffe9b8'][Math.floor(Math.random() * 4)],
+                char,
+                isLetter: true
+            });
+        } else {
+            state.particles.push({
+                x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
+                y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
+                vx: Math.cos(angle) * speed - oliebol.vx * 0.18,
+                vy: Math.sin(angle) * speed - oliebol.vy * 0.18 + (burst ? -28 : -5),
+                life,
+                maxLife: life,
+                size: (burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3) * oliebol.scale,
+                rotation: Math.random() * TAU,
+                spin: (Math.random() - 0.5) * 5,
+                color: Math.random() > 0.24 ? '#fff4d6' : '#e5a84b',
+                round: Math.random() > 0.45,
+                isLetter: false
+            });
         }
+        if (state.particles.length > 320) {
+            state.particles.splice(0, state.particles.length - 320);
+        }
+    }
+
+    function launchFirework() {
+        const startX = state.width * (0.15 + Math.random() * 0.7);
+        const targetY = state.height * (0.12 + Math.random() * 0.3);
+        const color = FIREWORK_COLORS[Math.floor(Math.random() * FIREWORK_COLORS.length)];
+        state.fireworks.push({
+            x: startX,
+            y: state.height + 10,
+            targetY,
+            vx: (Math.random() - 0.5) * 60,
+            vy: -(state.height - targetY) * (0.9 + Math.random() * 0.4),
+            color,
+            exploded: false,
+            trail: []
+        });
+    }
+
+    function explodeFirework(firework) {
+        const count = 36 + Math.floor(Math.random() * 24);
+        for (let index = 0; index < count; index += 1) {
+            const angle = (index / count) * TAU + Math.random() * 0.3;
+            const speed = 60 + Math.random() * 160;
+            const life = 1.2 + Math.random() * 1.4;
+            state.fireworkParticles.push({
+                x: firework.x,
+                y: firework.y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                life,
+                maxLife: life,
+                size: 1.5 + Math.random() * 2.5,
+                color: Math.random() > 0.3 ? firework.color : '#fff4d6',
+                drag: 0.96 + Math.random() * 0.03
+            });
+        }
+        if (state.fireworkParticles.length > 500) {
+            state.fireworkParticles.splice(0, state.fireworkParticles.length - 500);
+        }
+    }
+
+    function updateFireworks(dt) {
+        state.nextFirework -= dt;
+        if (state.nextFirework <= 0) {
+            launchFirework();
+            if (Math.random() > 0.6) {
+                launchFirework();
+            }
+            state.nextFirework = 1.2 + Math.random() * 2.8;
+        }
+
+        for (let index = state.fireworks.length - 1; index >= 0; index -= 1) {
+            const firework = state.fireworks[index];
+            firework.trail.push({ x: firework.x, y: firework.y });
+            if (firework.trail.length > 8) {
+                firework.trail.shift();
+            }
+            firework.x += firework.vx * dt;
+            firework.y += firework.vy * dt;
+            firework.vy += 130 * dt;
+
+            if (firework.y <= firework.targetY || firework.vy >= -20) {
+                explodeFirework(firework);
+                state.fireworks.splice(index, 1);
+            }
+        }
+
+        for (let index = state.fireworkParticles.length - 1; index >= 0; index -= 1) {
+            const particle = state.fireworkParticles[index];
+            particle.life -= dt;
+            if (particle.life <= 0) {
+                state.fireworkParticles.splice(index, 1);
+                continue;
+            }
+            particle.vx *= particle.drag;
+            particle.vy *= particle.drag;
+            particle.vy += 28 * dt;
+            particle.x += particle.vx * dt;
+            particle.y += particle.vy * dt;
+        }
+    }
+
+    function drawFireworks() {
+        for (const firework of state.fireworks) {
+            for (let index = 1; index < firework.trail.length; index += 1) {
+                const progress = index / firework.trail.length;
+                context.strokeStyle = firework.color;
+                context.globalAlpha = progress * 0.7;
+                context.lineWidth = 2 * progress;
+                context.lineCap = 'round';
+                context.beginPath();
+                context.moveTo(firework.trail[index - 1].x, firework.trail[index - 1].y);
+                context.lineTo(firework.trail[index].x, firework.trail[index].y);
+                context.stroke();
+            }
+            context.globalAlpha = 1;
+            context.fillStyle = '#fff4d6';
+            context.beginPath();
+            context.arc(firework.x, firework.y, 2.5, 0, TAU);
+            context.fill();
+            context.fillStyle = firework.color;
+            context.globalAlpha = 0.5;
+            context.beginPath();
+            context.arc(firework.x, firework.y, 5, 0, TAU);
+            context.fill();
+            context.globalAlpha = 1;
+        }
+
+        for (const particle of state.fireworkParticles) {
+            const alpha = clamp(particle.life / particle.maxLife, 0, 1);
+            context.globalAlpha = alpha;
+            context.fillStyle = particle.color;
+            context.beginPath();
+            context.arc(particle.x, particle.y, particle.size * alpha, 0, TAU);
+            context.fill();
+
+            context.globalAlpha = alpha * 0.25;
+            context.beginPath();
+            context.arc(particle.x, particle.y, particle.size * 2.5 * alpha, 0, TAU);
+            context.fill();
+        }
+        context.globalAlpha = 1;
+    }
+
+    function drawVillageSilhouette() {
+        const baseY = state.height * 0.93;
+        const silhouetteColor = '#0a0d20';
+        const windowColor = 'rgba(255, 200, 100, 0.85)';
+        const scale = clamp(state.width / 1400, 0.5, 1.4);
+        const groundY = baseY + 10 * scale;
+
+        const houses = [
+            { x: 0.03, w: 0.06, h: 28, roof: 18 },
+            { x: 0.1, w: 0.05, h: 22, roof: 14 },
+            { x: 0.16, w: 0.07, h: 34, roof: 20 },
+            { x: 0.24, w: 0.04, h: 20, roof: 12 },
+            { x: 0.3, w: 0.08, h: 40, roof: 24, church: true },
+            { x: 0.4, w: 0.05, h: 24, roof: 15 },
+            { x: 0.46, w: 0.06, h: 30, roof: 18 },
+            { x: 0.53, w: 0.04, h: 18, roof: 11 },
+            { x: 0.58, w: 0.07, h: 36, roof: 22 },
+            { x: 0.66, w: 0.05, h: 26, roof: 16 },
+            { x: 0.72, w: 0.06, h: 32, roof: 19 },
+            { x: 0.79, w: 0.04, h: 20, roof: 12 },
+            { x: 0.84, w: 0.07, h: 38, roof: 23, church: true },
+            { x: 0.92, w: 0.05, h: 24, roof: 15 }
+        ];
+
+        context.fillStyle = silhouetteColor;
+        context.fillRect(0, groundY, state.width, state.height - groundY);
+
+        for (const house of houses) {
+            const hx = house.x * state.width;
+            const hw = house.w * state.width;
+            const hh = house.h * scale;
+            const hr = house.roof * scale;
+            const topY = baseY - hh;
+
+            context.beginPath();
+            context.moveTo(hx, groundY);
+            context.lineTo(hx, topY);
+            context.lineTo(hx + hw / 2, topY - hr);
+            context.lineTo(hx + hw, topY);
+            context.lineTo(hx + hw, groundY);
+            context.closePath();
+            context.fill();
+
+            if (house.church) {
+                const towerX = hx + hw / 2;
+                const towerW = Math.max(hw * 0.22, 8 * scale);
+                const towerH = hh + hr + 55 * scale;
+                const spireH = 30 * scale;
+
+                context.beginPath();
+                context.moveTo(towerX - towerW / 2, groundY);
+                context.lineTo(towerX - towerW / 2, baseY - towerH);
+                context.lineTo(towerX, baseY - towerH - spireH);
+                context.lineTo(towerX + towerW / 2, baseY - towerH);
+                context.lineTo(towerX + towerW / 2, groundY);
+                context.closePath();
+                context.fill();
+
+                context.save();
+                context.fillStyle = windowColor;
+                context.globalAlpha = 0.9;
+                context.beginPath();
+                context.arc(towerX, baseY - towerH + 18 * scale, 4 * scale, 0, TAU);
+                context.fill();
+                context.globalAlpha = 0.5;
+                context.fillRect(towerX - 3 * scale, baseY - towerH + 30 * scale, 6 * scale, 10 * scale);
+                context.restore();
+            }
+        }
+
+        const random = mulberry32(977);
+        context.fillStyle = windowColor;
+        for (const house of houses) {
+            if (house.church) continue;
+            const hx = house.x * state.width;
+            const hw = house.w * state.width;
+            const hh = house.h * scale;
+            const topY = baseY - hh;
+            const windowCount = 1 + Math.floor(random() * 3);
+            for (let wIndex = 0; wIndex < windowCount; wIndex += 1) {
+                if (random() > 0.45) {
+                    const wx = hx + hw * (0.2 + random() * 0.6);
+                    const wy = topY + hh * (0.25 + random() * 0.5);
+                    context.globalAlpha = 0.5 + random() * 0.5;
+                    context.fillRect(wx - 2 * scale, wy - 3 * scale, 4 * scale, 6 * scale);
+                }
+            }
+        }
+        context.globalAlpha = 1;
+
+        const groundGlow = context.createLinearGradient(0, baseY - 20, 0, state.height);
+        groundGlow.addColorStop(0, 'rgba(255, 150, 80, 0)');
+        groundGlow.addColorStop(1, 'rgba(255, 150, 80, 0.06)');
+        context.fillStyle = groundGlow;
+        context.fillRect(0, baseY - 20, state.width, state.height - baseY + 20);
     }
 
     function createSugarBurst(amount = 56) {
@@ -473,7 +725,15 @@
             context.rotate(particle.rotation);
             context.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1);
             context.fillStyle = particle.color;
-            if (particle.round) {
+            if (particle.isLetter) {
+                context.font = `700 ${particle.size}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
+                context.textAlign = 'center';
+                context.textBaseline = 'middle';
+                context.shadowColor = particle.color;
+                context.shadowBlur = 8;
+                context.fillText(particle.char, 0, 0);
+                context.shadowBlur = 0;
+            } else if (particle.round) {
                 context.beginPath();
                 context.arc(0, 0, particle.size, 0, TAU);
                 context.fill();
@@ -489,6 +749,7 @@
         state.time += simulationDt;
         state.boost = Math.max(0, state.boost - dt * 0.75);
         updateOliebollen(simulationDt);
+        updateFireworks(dt);
 
         state.emission += simulationDt * 8 * state.oliebollen.length;
         while (state.emission >= 1) {
@@ -508,6 +769,8 @@
     function draw() {
         context.clearRect(0, 0, state.width, state.height);
         drawBackground();
+        drawFireworks();
+        drawVillageSilhouette();
         drawTrail();
         drawParticles();
         for (const oliebol of state.oliebollen) {
@@ -543,6 +806,9 @@
         state.stars = createStars();
         state.oliebollen = createOliebollen();
         state.particles = [];
+        state.fireworks = [];
+        state.fireworkParticles = [];
+        state.nextFirework = 1.5;
         separateOliebollen();
         draw();
     }
