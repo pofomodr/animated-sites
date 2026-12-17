@@ -796,6 +796,12 @@ body {
     filter: drop-shadow(0 0 20px rgba(0, 0, 0, 0.3));
 }
 
+.oliebol-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 15px;
+}
+
 .preview-content h3 {
     font-family: var(--font-primary);
     font-size: 20px;
