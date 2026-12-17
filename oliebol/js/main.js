@@ -69,6 +69,7 @@
         pointer: { x: 0, y: 0, active: false },
         oliebollen: [],
         particles: [],
+        words: [],
         stars: [],
         fireworks: [],
         fireworkParticles: [],
@@ -113,7 +114,7 @@
                 rotation: index * 0.35,
                 rotationSpeed: definition.rotationSpeed,
                 text: definition.text,
-                letterIndex: 0,
+                wordTimer: 1 + index * 1.4,
                 trail: []
             };
         });
@@ -431,48 +432,95 @@
         const angle = Math.random() * TAU;
         const speed = burst ? 45 + Math.random() * 155 : 8 + Math.random() * 24;
         const life = burst ? 0.9 + Math.random() * 1.2 : 0.55 + Math.random() * 0.75;
-        const isLetter = !burst && oliebol.text && Math.random() < 0.22;
-
-        if (isLetter) {
-            const char = oliebol.text[oliebol.letterIndex % oliebol.text.length];
-            oliebol.letterIndex += 1;
-            if (char === ' ') {
-                spawnParticle(x, y, burst, oliebol);
-                return;
-            }
-            state.particles.push({
-                x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
-                y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
-                vx: Math.cos(angle) * speed * 0.6 - oliebol.vx * 0.12,
-                vy: Math.sin(angle) * speed * 0.6 - oliebol.vy * 0.12 - 12,
-                life: 1.4 + Math.random() * 1.4,
-                maxLife: 2.8,
-                size: (10 + Math.random() * 6) * oliebol.scale,
-                rotation: (Math.random() - 0.5) * 0.6,
-                spin: (Math.random() - 0.5) * 2,
-                color: ['#fff4d6', '#ffd88a', '#ffc86b', '#ffe9b8'][Math.floor(Math.random() * 4)],
-                char,
-                isLetter: true
-            });
-        } else {
-            state.particles.push({
-                x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
-                y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
-                vx: Math.cos(angle) * speed - oliebol.vx * 0.18,
-                vy: Math.sin(angle) * speed - oliebol.vy * 0.18 + (burst ? -28 : -5),
-                life,
-                maxLife: life,
-                size: (burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3) * oliebol.scale,
-                rotation: Math.random() * TAU,
-                spin: (Math.random() - 0.5) * 5,
-                color: Math.random() > 0.24 ? '#fff4d6' : '#e5a84b',
-                round: Math.random() > 0.45,
-                isLetter: false
-            });
-        }
+        state.particles.push({
+            x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
+            y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
+            vx: Math.cos(angle) * speed - oliebol.vx * 0.18,
+            vy: Math.sin(angle) * speed - oliebol.vy * 0.18 + (burst ? -28 : -5),
+            life,
+            maxLife: life,
+            size: (burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3) * oliebol.scale,
+            rotation: Math.random() * TAU,
+            spin: (Math.random() - 0.5) * 5,
+            color: Math.random() > 0.24 ? '#fff4d6' : '#e5a84b',
+            round: Math.random() > 0.45
+        });
         if (state.particles.length > 320) {
             state.particles.splice(0, state.particles.length - 320);
         }
+    }
+
+    function spitWord(oliebol) {
+        let fontSize = 27 * oliebol.scale;
+        context.font = `800 ${fontSize}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
+        const maxWidth = state.width * 0.62;
+        const measured = context.measureText(oliebol.text).width;
+        if (measured > maxWidth) {
+            fontSize *= maxWidth / measured;
+        }
+        const life = 3.4 + Math.random() * 1.4;
+        state.words.push({
+            text: oliebol.text,
+            x: oliebol.x,
+            y: oliebol.y - oliebol.radius * 0.5,
+            vx: oliebol.vx * 0.12 + (Math.random() - 0.5) * 24,
+            vy: -34 - Math.random() * 22,
+            life,
+            maxLife: life,
+            fontSize,
+            rotation: (Math.random() - 0.5) * 0.12,
+            swayPhase: Math.random() * TAU,
+            color: ['#fff4d6', '#ffd88a', '#ffc86b'][Math.floor(Math.random() * 3)]
+        });
+        if (state.words.length > 12) {
+            state.words.splice(0, state.words.length - 12);
+        }
+    }
+
+    function updateWords(dt) {
+        for (const oliebol of state.oliebollen) {
+            oliebol.wordTimer -= dt;
+            if (oliebol.wordTimer <= 0) {
+                spitWord(oliebol);
+                oliebol.wordTimer = 2.6 + Math.random() * 2.2;
+            }
+        }
+        for (let index = state.words.length - 1; index >= 0; index -= 1) {
+            const word = state.words[index];
+            word.life -= dt;
+            if (word.life <= 0) {
+                state.words.splice(index, 1);
+                continue;
+            }
+            word.vx *= 1 - 0.5 * dt;
+            word.x += (word.vx + Math.sin(state.time * 1.6 + word.swayPhase) * 14) * dt;
+            word.y += word.vy * dt;
+        }
+    }
+
+    function drawWords() {
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        for (const word of state.words) {
+            const alpha = clamp(word.life / (word.maxLife * 0.45), 0, 1);
+            context.save();
+            context.translate(word.x, word.y);
+            context.rotate(word.rotation);
+            context.font = `800 ${word.fontSize}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
+            context.fillStyle = word.color;
+            context.shadowColor = word.color;
+            context.globalAlpha = alpha * 0.35;
+            context.shadowBlur = 24;
+            context.fillText(word.text, 0, 0);
+            context.globalAlpha = alpha;
+            context.shadowBlur = 10;
+            context.lineWidth = 3;
+            context.strokeStyle = 'rgba(26, 12, 5, 0.55)';
+            context.strokeText(word.text, 0, 0);
+            context.fillText(word.text, 0, 0);
+            context.restore();
+        }
+        context.globalAlpha = 1;
     }
 
     function launchFirework() {
@@ -725,15 +773,7 @@
             context.rotate(particle.rotation);
             context.globalAlpha = clamp(particle.life / particle.maxLife, 0, 1);
             context.fillStyle = particle.color;
-            if (particle.isLetter) {
-                context.font = `700 ${particle.size}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
-                context.textAlign = 'center';
-                context.textBaseline = 'middle';
-                context.shadowColor = particle.color;
-                context.shadowBlur = 8;
-                context.fillText(particle.char, 0, 0);
-                context.shadowBlur = 0;
-            } else if (particle.round) {
+            if (particle.round) {
                 context.beginPath();
                 context.arc(0, 0, particle.size, 0, TAU);
                 context.fill();
@@ -750,6 +790,7 @@
         state.boost = Math.max(0, state.boost - dt * 0.75);
         updateOliebollen(simulationDt);
         updateFireworks(dt);
+        updateWords(dt);
 
         state.emission += simulationDt * 8 * state.oliebollen.length;
         while (state.emission >= 1) {
@@ -773,6 +814,7 @@
         drawVillageSilhouette();
         drawTrail();
         drawParticles();
+        drawWords();
         for (const oliebol of state.oliebollen) {
             drawOliebol(oliebol);
         }
@@ -806,6 +848,7 @@
         state.stars = createStars();
         state.oliebollen = createOliebollen();
         state.particles = [];
+        state.words = [];
         state.fireworks = [];
         state.fireworkParticles = [];
         state.nextFirework = 1.5;
