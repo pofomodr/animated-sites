@@ -97,9 +97,9 @@
         const centerY = state.height * (mobile ? 0.6 : 0.54);
         const spread = Math.min(state.width, state.height) * 0.22;
         const definitions = [
-            { size: 1, x: centerX - spread, y: centerY, vx: 105, vy: 58, rotationSpeed: 0.35, text: 'Oliebollen' },
-            { size: 0.9, x: centerX + spread, y: centerY - spread * 0.65, vx: -118, vy: 72, rotationSpeed: -0.28, text: '31 december - 14:00' },
-            { size: 0.85, x: centerX + spread * 0.55, y: centerY + spread * 0.85, vx: -82, vy: -96, rotationSpeed: 0.31, text: 'Gluhwein' }
+            { size: 1, x: centerX - spread, y: centerY, vx: 105, vy: 58, rotationSpeed: 0.35, text: 'Oliebollen', banner: { top: '#ffe9b8', bottom: '#ffc86b', tail: '#df9a3f', text: '#3c2114' } },
+            { size: 0.9, x: centerX + spread, y: centerY - spread * 0.65, vx: -118, vy: 72, rotationSpeed: -0.28, text: '31 december - 14:00', banner: { top: '#d6ecff', bottom: '#9fc8ff', tail: '#6f9fd8', text: '#12263c' } },
+            { size: 0.85, x: centerX + spread * 0.55, y: centerY + spread * 0.85, vx: -82, vy: -96, rotationSpeed: 0.31, text: 'Gluhwein', banner: { top: '#ffb59e', bottom: '#ff7d5c', tail: '#d95f43', text: '#3c140c' } }
         ];
 
         return definitions.map((definition, index) => {
@@ -114,6 +114,7 @@
                 rotation: index * 0.35,
                 rotationSpeed: definition.rotationSpeed,
                 text: definition.text,
+                banner: definition.banner,
                 wordTimer: 1 + index * 1.4,
                 trail: []
             };
@@ -450,30 +451,49 @@
         }
     }
 
-    function spitWord(oliebol) {
+    function roundedRectPath(x, y, width, height, radius) {
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.lineTo(x + width - radius, y);
+        context.quadraticCurveTo(x + width, y, x + width, y + radius);
+        context.lineTo(x + width, y + height - radius);
+        context.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        context.lineTo(x + radius, y + height);
+        context.quadraticCurveTo(x, y + height, x, y + height - radius);
+        context.lineTo(x, y + radius);
+        context.quadraticCurveTo(x, y, x + radius, y);
+        context.closePath();
+    }
+
+    function spitBanner(oliebol) {
         let fontSize = 27 * oliebol.scale;
-        context.font = `800 ${fontSize}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
-        const maxWidth = state.width * 0.62;
-        const measured = context.measureText(oliebol.text).width;
-        if (measured > maxWidth) {
-            fontSize *= maxWidth / measured;
+        const fontFor = size => `800 ${size}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
+        context.font = fontFor(fontSize);
+        let textWidth = context.measureText(oliebol.text).width;
+        const maxTotalWidth = state.width * 0.8;
+        const totalWidth = textWidth + fontSize * 3.6;
+        if (totalWidth > maxTotalWidth) {
+            fontSize *= maxTotalWidth / totalWidth;
+            context.font = fontFor(fontSize);
+            textWidth = context.measureText(oliebol.text).width;
         }
-        const life = 3.4 + Math.random() * 1.4;
+        const direction = Math.abs(oliebol.vx) > 20 ? Math.sign(oliebol.vx) : (Math.random() < 0.5 ? -1 : 1);
+        const speed = 130 + Math.random() * 70;
         state.words.push({
             text: oliebol.text,
+            banner: oliebol.banner,
             x: oliebol.x,
-            y: oliebol.y - oliebol.radius * 0.5,
-            vx: oliebol.vx * 0.12 + (Math.random() - 0.5) * 24,
-            vy: -34 - Math.random() * 22,
-            life,
-            maxLife: life,
+            y: oliebol.y - oliebol.radius * 0.4,
+            vx: direction * speed,
+            vy: -18 - Math.random() * 22,
             fontSize,
-            rotation: (Math.random() - 0.5) * 0.12,
-            swayPhase: Math.random() * TAU,
-            color: ['#fff4d6', '#ffd88a', '#ffc86b'][Math.floor(Math.random() * 3)]
+            bannerWidth: textWidth + fontSize * 1.8,
+            bannerHeight: fontSize * 1.8,
+            tailWidth: fontSize * 0.9,
+            rotation: direction * 0.04 + (Math.random() - 0.5) * 0.06
         });
-        if (state.words.length > 12) {
-            state.words.splice(0, state.words.length - 12);
+        if (state.words.length > 14) {
+            state.words.splice(0, state.words.length - 14);
         }
     }
 
@@ -481,20 +501,19 @@
         for (const oliebol of state.oliebollen) {
             oliebol.wordTimer -= dt;
             if (oliebol.wordTimer <= 0) {
-                spitWord(oliebol);
+                spitBanner(oliebol);
                 oliebol.wordTimer = 2.6 + Math.random() * 2.2;
             }
         }
         for (let index = state.words.length - 1; index >= 0; index -= 1) {
             const word = state.words[index];
-            word.life -= dt;
-            if (word.life <= 0) {
-                state.words.splice(index, 1);
-                continue;
-            }
-            word.vx *= 1 - 0.5 * dt;
-            word.x += (word.vx + Math.sin(state.time * 1.6 + word.swayPhase) * 14) * dt;
+            word.x += word.vx * dt;
             word.y += word.vy * dt;
+            const marginX = word.bannerWidth / 2 + word.tailWidth + 24;
+            const marginY = word.bannerHeight + 24;
+            if (word.x < -marginX || word.x > state.width + marginX || word.y < -marginY || word.y > state.height + marginY) {
+                state.words.splice(index, 1);
+            }
         }
     }
 
@@ -502,25 +521,52 @@
         context.textAlign = 'center';
         context.textBaseline = 'middle';
         for (const word of state.words) {
-            const alpha = clamp(word.life / (word.maxLife * 0.45), 0, 1);
+            const halfW = word.bannerWidth / 2;
+            const halfH = word.bannerHeight / 2;
+            const tailHalfH = halfH * 0.72;
+            const notch = word.bannerHeight * 0.26;
             context.save();
             context.translate(word.x, word.y);
             context.rotate(word.rotation);
+
+            context.fillStyle = word.banner.tail;
+            context.beginPath();
+            context.moveTo(-halfW + 6, -tailHalfH);
+            context.lineTo(-halfW - word.tailWidth, -tailHalfH);
+            context.lineTo(-halfW - word.tailWidth + notch, 0);
+            context.lineTo(-halfW - word.tailWidth, tailHalfH);
+            context.lineTo(-halfW + 6, tailHalfH);
+            context.closePath();
+            context.fill();
+            context.beginPath();
+            context.moveTo(halfW - 6, -tailHalfH);
+            context.lineTo(halfW + word.tailWidth, -tailHalfH);
+            context.lineTo(halfW + word.tailWidth - notch, 0);
+            context.lineTo(halfW + word.tailWidth, tailHalfH);
+            context.lineTo(halfW - 6, tailHalfH);
+            context.closePath();
+            context.fill();
+
+            const bodyGradient = context.createLinearGradient(0, -halfH, 0, halfH);
+            bodyGradient.addColorStop(0, word.banner.top);
+            bodyGradient.addColorStop(1, word.banner.bottom);
+            context.fillStyle = bodyGradient;
+            context.shadowColor = 'rgba(5, 7, 22, 0.4)';
+            context.shadowBlur = 14;
+            context.shadowOffsetY = 4;
+            roundedRectPath(-halfW, -halfH, word.bannerWidth, word.bannerHeight, halfH * 0.4);
+            context.fill();
+            context.shadowBlur = 0;
+            context.shadowOffsetY = 0;
+            context.lineWidth = 2;
+            context.strokeStyle = 'rgba(60, 33, 20, 0.35)';
+            context.stroke();
+
             context.font = `800 ${word.fontSize}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
-            context.fillStyle = word.color;
-            context.shadowColor = word.color;
-            context.globalAlpha = alpha * 0.35;
-            context.shadowBlur = 24;
-            context.fillText(word.text, 0, 0);
-            context.globalAlpha = alpha;
-            context.shadowBlur = 10;
-            context.lineWidth = 3;
-            context.strokeStyle = 'rgba(26, 12, 5, 0.55)';
-            context.strokeText(word.text, 0, 0);
-            context.fillText(word.text, 0, 0);
+            context.fillStyle = word.banner.text;
+            context.fillText(word.text, 0, word.fontSize * 0.06);
             context.restore();
         }
-        context.globalAlpha = 1;
     }
 
     function launchFirework() {
