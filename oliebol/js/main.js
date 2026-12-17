@@ -65,9 +65,9 @@
         paused: reducedMotion.matches,
         boost: 0,
         emission: 0,
-        pointer: { x: 0, y: 0, targetX: 0, targetY: 0 },
-        oliebol: { x: 0, y: 0, scale: 1, rotation: 0, angle: 0 },
-        trail: [],
+        emissionIndex: 0,
+        pointer: { x: 0, y: 0, active: false },
+        oliebollen: [],
         particles: [],
         stars: []
     };
@@ -84,22 +84,155 @@
         }));
     }
 
-    function getFlightPosition() {
+    function createOliebollen() {
         const mobile = state.width <= 800;
-        const centerX = state.width * (mobile ? 0.5 : 0.65);
-        const centerY = state.height * (mobile ? 0.61 : 0.52);
-        const radiusX = Math.min(state.width * (mobile ? 0.3 : 0.2), 360);
-        const radiusY = Math.min(state.height * (mobile ? 0.15 : 0.25), 220);
-        const angle = state.time * 0.72;
         const baseScale = clamp(Math.min(state.width, state.height) / 700, 0.72, 1.18);
+        const centerX = state.width * (mobile ? 0.5 : 0.64);
+        const centerY = state.height * (mobile ? 0.6 : 0.54);
+        const spread = Math.min(state.width, state.height) * 0.22;
+        const definitions = [
+            { size: 1, x: centerX - spread, y: centerY, vx: 105, vy: 58, rotationSpeed: 0.35 },
+            { size: 0.9, x: centerX + spread, y: centerY - spread * 0.65, vx: -118, vy: 72, rotationSpeed: -0.28 },
+            { size: 0.85, x: centerX + spread * 0.55, y: centerY + spread * 0.85, vx: -82, vy: -96, rotationSpeed: 0.31 }
+        ];
 
-        return {
-            x: centerX + Math.cos(angle) * radiusX + state.pointer.x,
-            y: centerY + Math.sin(angle) * radiusY + Math.sin(angle * 2) * 12 + state.pointer.y,
-            scale: baseScale * (1 + Math.sin(state.time * 2.2) * 0.035),
-            rotation: Math.sin(angle * 1.4) * 0.14 + Math.cos(angle * 2) * 0.06 + Math.sin(state.time * 9) * state.boost * 0.18,
-            angle
-        };
+        return definitions.map((definition, index) => {
+            const scale = baseScale * definition.size;
+            return {
+                x: definition.x,
+                y: definition.y,
+                vx: definition.vx * baseScale,
+                vy: definition.vy * baseScale,
+                scale,
+                radius: 80 * scale,
+                rotation: index * 0.35,
+                rotationSpeed: definition.rotationSpeed,
+                trail: []
+            };
+        });
+    }
+
+    function bounceOffWalls(oliebol) {
+        const padding = 8;
+        const minX = Math.min(oliebol.radius + padding, state.width / 2);
+        const maxX = Math.max(state.width - oliebol.radius - padding, state.width / 2);
+        const minY = Math.min(oliebol.radius + padding, state.height / 2);
+        const maxY = Math.max(state.height - oliebol.radius - padding, state.height / 2);
+
+        if (oliebol.x <= minX) {
+            oliebol.x = minX;
+            if (oliebol.vx < 0) {
+                oliebol.vx = Math.abs(oliebol.vx);
+                oliebol.rotationSpeed *= -1;
+            }
+        } else if (oliebol.x >= maxX) {
+            oliebol.x = maxX;
+            if (oliebol.vx > 0) {
+                oliebol.vx = -Math.abs(oliebol.vx);
+                oliebol.rotationSpeed *= -1;
+            }
+        }
+
+        if (oliebol.y <= minY) {
+            oliebol.y = minY;
+            if (oliebol.vy < 0) {
+                oliebol.vy = Math.abs(oliebol.vy);
+                oliebol.rotationSpeed *= -1;
+            }
+        } else if (oliebol.y >= maxY) {
+            oliebol.y = maxY;
+            if (oliebol.vy > 0) {
+                oliebol.vy = -Math.abs(oliebol.vy);
+                oliebol.rotationSpeed *= -1;
+            }
+        }
+    }
+
+    function resolveCollision(first, second) {
+        const dx = second.x - first.x;
+        const dy = second.y - first.y;
+        const minimumDistance = first.radius + second.radius;
+        const distanceSquared = dx * dx + dy * dy;
+        if (distanceSquared >= minimumDistance * minimumDistance) {
+            return false;
+        }
+
+        const distance = Math.sqrt(distanceSquared) || 0.001;
+        const nx = distanceSquared ? dx / distance : 1;
+        const ny = distanceSquared ? dy / distance : 0;
+        const overlap = minimumDistance - distance;
+        first.x -= nx * overlap / 2;
+        first.y -= ny * overlap / 2;
+        second.x += nx * overlap / 2;
+        second.y += ny * overlap / 2;
+
+        const relativeVx = second.vx - first.vx;
+        const relativeVy = second.vy - first.vy;
+        const normalSpeed = relativeVx * nx + relativeVy * ny;
+        if (normalSpeed < 0) {
+            const impulse = -normalSpeed;
+            first.vx -= impulse * nx;
+            first.vy -= impulse * ny;
+            second.vx += impulse * nx;
+            second.vy += impulse * ny;
+            first.rotationSpeed *= -1;
+            second.rotationSpeed *= -1;
+        }
+        return true;
+    }
+
+    function separateOliebollen() {
+        for (let pass = 0; pass < 3; pass += 1) {
+            for (let firstIndex = 0; firstIndex < state.oliebollen.length; firstIndex += 1) {
+                for (let secondIndex = firstIndex + 1; secondIndex < state.oliebollen.length; secondIndex += 1) {
+                    resolveCollision(state.oliebollen[firstIndex], state.oliebollen[secondIndex]);
+                }
+            }
+            for (const oliebol of state.oliebollen) {
+                bounceOffWalls(oliebol);
+            }
+        }
+    }
+
+    function steerPrimaryOliebol(dt) {
+        const primary = state.oliebollen[0];
+        if (!primary || !state.pointer.active) {
+            return;
+        }
+        const dx = state.pointer.x - primary.x;
+        const dy = state.pointer.y - primary.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance < 12) {
+            return;
+        }
+        const acceleration = 240 * dt;
+        primary.vx += dx / distance * acceleration;
+        primary.vy += dy / distance * acceleration;
+        const speed = Math.hypot(primary.vx, primary.vy);
+        const maximumSpeed = 260 * primary.scale;
+        if (speed > maximumSpeed) {
+            primary.vx *= maximumSpeed / speed;
+            primary.vy *= maximumSpeed / speed;
+        }
+    }
+
+    function updateOliebollen(dt) {
+        steerPrimaryOliebol(dt);
+        for (const oliebol of state.oliebollen) {
+            oliebol.x += oliebol.vx * dt;
+            oliebol.y += oliebol.vy * dt;
+            oliebol.rotation += oliebol.rotationSpeed * dt;
+            bounceOffWalls(oliebol);
+        }
+
+        separateOliebollen();
+
+        for (const oliebol of state.oliebollen) {
+            oliebol.trail.push({ x: oliebol.x, y: oliebol.y });
+            if (oliebol.trail.length > 32) {
+                oliebol.trail.shift();
+            }
+        }
     }
 
     function drawBackground() {
@@ -168,15 +301,17 @@
     }
 
     function drawTrail() {
-        for (let index = 1; index < state.trail.length; index += 1) {
-            const progress = index / state.trail.length;
-            context.strokeStyle = `rgba(255, 226, 166, ${progress * 0.2})`;
-            context.lineWidth = 1 + progress * 3;
-            context.lineCap = 'round';
-            context.beginPath();
-            context.moveTo(state.trail[index - 1].x, state.trail[index - 1].y);
-            context.lineTo(state.trail[index].x, state.trail[index].y);
-            context.stroke();
+        for (const oliebol of state.oliebollen) {
+            for (let index = 1; index < oliebol.trail.length; index += 1) {
+                const progress = index / oliebol.trail.length;
+                context.strokeStyle = `rgba(255, 226, 166, ${progress * 0.2})`;
+                context.lineWidth = oliebol.scale * (1 + progress * 3);
+                context.lineCap = 'round';
+                context.beginPath();
+                context.moveTo(oliebol.trail[index - 1].x, oliebol.trail[index - 1].y);
+                context.lineTo(oliebol.trail[index].x, oliebol.trail[index].y);
+                context.stroke();
+            }
         }
     }
 
@@ -191,8 +326,7 @@
         context.closePath();
     }
 
-    function drawOliebol() {
-        const oliebol = state.oliebol;
+    function drawOliebol(oliebol) {
         context.save();
         context.translate(oliebol.x, oliebol.y);
         context.rotate(oliebol.rotation);
@@ -286,18 +420,18 @@
         context.restore();
     }
 
-    function spawnParticle(x, y, burst) {
+    function spawnParticle(x, y, burst, oliebol) {
         const angle = Math.random() * TAU;
         const speed = burst ? 45 + Math.random() * 155 : 8 + Math.random() * 24;
         const life = burst ? 0.9 + Math.random() * 1.2 : 0.55 + Math.random() * 0.75;
         state.particles.push({
-            x: x + (Math.random() - 0.5) * 34,
-            y: y + (Math.random() - 0.5) * 28,
-            vx: Math.cos(angle) * speed - Math.cos(state.oliebol.angle) * 18,
-            vy: Math.sin(angle) * speed + (burst ? -28 : -5),
+            x: x + (Math.random() - 0.5) * 34 * oliebol.scale,
+            y: y + (Math.random() - 0.5) * 28 * oliebol.scale,
+            vx: Math.cos(angle) * speed - oliebol.vx * 0.18,
+            vy: Math.sin(angle) * speed - oliebol.vy * 0.18 + (burst ? -28 : -5),
             life,
             maxLife: life,
-            size: burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3,
+            size: (burst ? 1.4 + Math.random() * 3.4 : 1 + Math.random() * 2.3) * oliebol.scale,
             rotation: Math.random() * TAU,
             spin: (Math.random() - 0.5) * 5,
             color: Math.random() > 0.24 ? '#fff4d6' : '#e5a84b',
@@ -309,8 +443,10 @@
     }
 
     function createSugarBurst(amount = 56) {
-        for (let index = 0; index < amount; index += 1) {
-            spawnParticle(state.oliebol.x, state.oliebol.y, true);
+        for (const oliebol of state.oliebollen) {
+            for (let index = 0; index < amount / state.oliebollen.length; index += 1) {
+                spawnParticle(oliebol.x, oliebol.y, true, oliebol);
+            }
         }
         state.boost = 1;
     }
@@ -349,24 +485,21 @@
     }
 
     function update(dt) {
-        state.time += dt * (1 + state.boost * 1.5);
+        const simulationDt = dt * (1 + state.boost * 1.5);
+        state.time += simulationDt;
         state.boost = Math.max(0, state.boost - dt * 0.75);
-        const easing = Math.min(1, dt * 3.5);
-        state.pointer.x += (state.pointer.targetX - state.pointer.x) * easing;
-        state.pointer.y += (state.pointer.targetY - state.pointer.y) * easing;
-        state.oliebol = getFlightPosition();
-        state.trail.push({ x: state.oliebol.x, y: state.oliebol.y });
-        if (state.trail.length > 32) {
-            state.trail.shift();
-        }
+        updateOliebollen(simulationDt);
 
-        state.emission += dt * 24;
+        state.emission += simulationDt * 8 * state.oliebollen.length;
         while (state.emission >= 1) {
             state.emission -= 1;
+            const oliebol = state.oliebollen[state.emissionIndex % state.oliebollen.length];
+            state.emissionIndex += 1;
             spawnParticle(
-                state.oliebol.x - Math.cos(state.oliebol.angle) * 38 * state.oliebol.scale,
-                state.oliebol.y + 24 * state.oliebol.scale,
-                false
+                oliebol.x - oliebol.vx * 0.12,
+                oliebol.y - oliebol.vy * 0.12 + 24 * oliebol.scale,
+                false,
+                oliebol
             );
         }
         updateParticles(dt);
@@ -377,7 +510,9 @@
         drawBackground();
         drawTrail();
         drawParticles();
-        drawOliebol();
+        for (const oliebol of state.oliebollen) {
+            drawOliebol(oliebol);
+        }
     }
 
     function frame(now) {
@@ -406,22 +541,21 @@
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
         context.imageSmoothingEnabled = true;
         state.stars = createStars();
-        state.oliebol = getFlightPosition();
-        state.trail = [];
+        state.oliebollen = createOliebollen();
+        state.particles = [];
+        separateOliebollen();
         draw();
     }
 
     canvas.addEventListener('pointermove', event => {
         const bounds = canvas.getBoundingClientRect();
-        const x = event.clientX - bounds.left;
-        const y = event.clientY - bounds.top;
-        state.pointer.targetX = clamp((x - state.oliebol.x) * 0.16, -90, 90);
-        state.pointer.targetY = clamp((y - state.oliebol.y) * 0.16, -70, 70);
+        state.pointer.x = event.clientX - bounds.left;
+        state.pointer.y = event.clientY - bounds.top;
+        state.pointer.active = true;
     });
 
     canvas.addEventListener('pointerleave', () => {
-        state.pointer.targetX = 0;
-        state.pointer.targetY = 0;
+        state.pointer.active = false;
     });
 
     canvas.addEventListener('pointerdown', event => {
@@ -440,7 +574,7 @@
 
     sugarButton.addEventListener('click', () => {
         createSugarBurst(80);
-        status.textContent = 'Extra poedersuiker voor de vliegende oliebol.';
+        status.textContent = 'Extra poedersuiker voor de vliegende oliebollen.';
     });
 
     document.addEventListener('visibilitychange', () => {
