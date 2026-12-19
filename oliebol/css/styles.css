@@ -64,12 +64,11 @@ a {
     z-index: 3;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     padding: 28px 40px;
     pointer-events: none;
 }
 
-.back-link,
 .download-link {
     display: inline-flex;
     gap: 10px;
@@ -88,14 +87,12 @@ a {
     transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 
-.back-link:hover,
 .download-link:hover {
     border-color: rgba(255, 216, 138, 0.5);
     background: rgba(255, 255, 255, 0.1);
     transform: translateY(-2px);
 }
 
-.back-link:focus-visible,
 .download-link:focus-visible,
 .control-button:focus-visible {
     outline: 3px solid #fff7e8;
@@ -182,6 +179,7 @@ h1 span {
     font: inherit;
     font-size: 12px;
     font-weight: 750;
+    text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
     transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
@@ -210,6 +208,20 @@ h1 span {
 .sugar-button:hover {
     background: #ffe3aa;
     box-shadow: 0 8px 28px rgba(255, 190, 90, 0.3);
+}
+
+.share-button {
+    border: 1px solid rgba(255, 216, 138, 0.32);
+    background: rgba(255, 216, 138, 0.12);
+    color: #ffd88a;
+}
+
+.share-button:hover {
+    background: rgba(255, 216, 138, 0.2);
+}
+
+.share-label-short {
+    display: none;
 }
 
 #motionIcon {
@@ -252,11 +264,13 @@ h1 span {
         padding: 20px;
     }
 
-    .download-label-full {
+    .download-label-full,
+    .share-label-full {
         display: none;
     }
 
-    .download-label-short {
+    .download-label-short,
+    .share-label-short {
         display: inline;
     }
 
@@ -294,7 +308,7 @@ h1 span {
 
     .control-button {
         min-height: 42px;
-        padding: 10px 14px;
+        padding: 10px 12px;
         font-size: 11px;
     }
 
@@ -362,7 +376,6 @@ h1 span {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .back-link,
     .download-link,
     .control-button {
         transition: none;
