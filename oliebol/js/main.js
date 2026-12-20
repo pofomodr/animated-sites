@@ -62,7 +62,7 @@
         height: 0,
         time: 0,
         lastTime: performance.now(),
-        paused: reducedMotion.matches,
+        paused: false,
         boost: 0,
         emission: 0,
         emissionIndex: 0,
