@@ -481,12 +481,41 @@
     function positionBanner(word) {
         const wave = Math.sin(state.time * word.waveSpeed + word.wavePhase);
         const crossWave = Math.cos(state.time * word.waveSpeed * 0.73 + word.wavePhase);
-        word.x = word.source.x + word.offsetX + wave * word.waveAmplitude;
-        word.y = word.source.y + word.offsetY + crossWave * word.waveAmplitude * 0.45;
+        const baseX = word.exiting ? word.exitX : word.source.x + word.offsetX;
+        const baseY = word.exiting ? word.exitY : word.source.y + word.offsetY;
+        word.x = baseX + wave * word.waveAmplitude;
+        word.y = baseY + crossWave * word.waveAmplitude * 0.45;
         word.rotation = word.baseRotation + wave * 0.035;
     }
 
+    function exitBanner(word) {
+        const directionX = Math.abs(word.source.vx) > 20 ? -Math.sign(word.source.vx) : (word.x < state.width / 2 ? -1 : 1);
+        const directionY = Math.abs(word.source.vy) > 20 ? -Math.sign(word.source.vy) : (word.y < state.height / 2 ? -1 : 1);
+        word.exiting = true;
+        word.exitX = word.source.x + word.offsetX;
+        word.exitY = word.source.y + word.offsetY;
+        word.exitVX = directionX * (420 + Math.random() * 80);
+        word.exitVY = directionY * (280 + Math.random() * 60);
+        return { x: directionX, y: directionY };
+    }
+
     function spitBanner(oliebol) {
+        const duplicates = state.words.filter(word => word.text === oliebol.text);
+        if (duplicates.length >= 2) {
+            return false;
+        }
+
+        const firstDuplicate = duplicates[0];
+        let direction = Math.abs(oliebol.vx) > 20 ? Math.sign(oliebol.vx) : (Math.random() < 0.5 ? -1 : 1);
+        let verticalDirection = -1;
+        if (firstDuplicate) {
+            const exitDirection = firstDuplicate.exiting
+                ? { x: Math.sign(firstDuplicate.exitVX), y: Math.sign(firstDuplicate.exitVY) }
+                : exitBanner(firstDuplicate);
+            direction = -exitDirection.x;
+            verticalDirection = -exitDirection.y;
+        }
+
         let fontSize = 27 * oliebol.scale;
         const fontFor = size => `800 ${size}px ui-rounded, "SF Pro Rounded", "Segoe UI", sans-serif`;
         context.font = fontFor(fontSize);
@@ -498,11 +527,10 @@
             context.font = fontFor(fontSize);
             textWidth = context.measureText(oliebol.text).width;
         }
-        const direction = Math.abs(oliebol.vx) > 20 ? Math.sign(oliebol.vx) : (Math.random() < 0.5 ? -1 : 1);
         const bannerWidth = textWidth + fontSize * 1.8;
         const bannerHeight = fontSize * 1.8;
         const offsetX = direction * (oliebol.radius * 0.85 + bannerWidth * 0.12);
-        const offsetY = -oliebol.radius * 0.9 - bannerHeight * 0.2;
+        const offsetY = verticalDirection * (oliebol.radius * 0.9 + bannerHeight * 0.2);
         const baseRotation = direction * 0.04 + (Math.random() - 0.5) * 0.06;
         const word = {
             text: oliebol.text,
@@ -513,7 +541,12 @@
             offsetX,
             offsetY,
             driftX: direction * (24 + Math.random() * 18),
-            driftY: -8 - Math.random() * 10,
+            driftY: verticalDirection * (8 + Math.random() * 10),
+            exiting: false,
+            exitX: 0,
+            exitY: 0,
+            exitVX: 0,
+            exitVY: 0,
             wavePhase: Math.random() * TAU,
             waveSpeed: 1.1 + Math.random() * 0.5,
             waveAmplitude: 5 + Math.random() * 3,
@@ -529,20 +562,26 @@
         if (state.words.length > 14) {
             state.words.splice(0, state.words.length - 14);
         }
+        return true;
     }
 
     function updateWords(dt) {
         for (const oliebol of state.oliebollen) {
             oliebol.wordTimer -= dt;
             if (oliebol.wordTimer <= 0) {
-                spitBanner(oliebol);
-                oliebol.wordTimer = 2.6 + Math.random() * 2.2;
+                const spawned = spitBanner(oliebol);
+                oliebol.wordTimer = spawned ? 2.6 + Math.random() * 2.2 : 0.5;
             }
         }
         for (let index = state.words.length - 1; index >= 0; index -= 1) {
             const word = state.words[index];
-            word.offsetX += word.driftX * dt;
-            word.offsetY += word.driftY * dt;
+            if (word.exiting) {
+                word.exitX += word.exitVX * dt;
+                word.exitY += word.exitVY * dt;
+            } else {
+                word.offsetX += word.driftX * dt;
+                word.offsetY += word.driftY * dt;
+            }
             positionBanner(word);
             const marginX = word.bannerWidth / 2 + word.tailWidth + 24;
             const marginY = word.bannerHeight + 24;
